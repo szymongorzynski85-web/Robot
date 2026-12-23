@@ -16,3 +16,7 @@ Jak wydać nową wersję:
 4. Przenieś nowy `MR-V01.apk` do głównego folderu i wpisz te same `code` i `name` w `version.json`.
 
 Klucza `key.pem` nie wolno tu wrzucać: repozytorium jest publiczne. Bez tego samego klucza telefon odrzuci aktualizację.
+
+## Autorzy modeli
+
+Ogar MATKI: [„Robot Dog - PNG to STL - Snapshapy”](https://sketchfab.com/3d-models/robot-dog-png-to-stl-snapshapy-3a232aaec1df4de49b53d756dc01eeed), autorka [Renata Mishra](https://sketchfab.com/renatamishra), licencja [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Model zmodyfikowany: uproszczona siatka, nowe tekstury, dodany szkielet i animacje.

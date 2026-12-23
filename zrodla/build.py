@@ -138,7 +138,7 @@ def build(out):
         z.writestr(i,d)
     put('AndroidManifest.xml',MAN);put('resources.arsc',arsc(),True);put('classes.dex',dex());put('res/icon.xml',ADAPT)
     for n in('icon','bg','fg'):put(f'res/{n}.png',open(n+'.png','rb').read(),True)
-    for n in('index.html','engine.js','game.js','assets.js'):put('assets/'+n,open('www/'+n,'rb').read())
+    for n in('index.html','engine.js','game.js','hound.js','assets.js'):put('assets/'+n,open('www/'+n,'rb').read())
     z.close();f.close();d=open(out+'.tmp','rb').read();os.remove(out+'.tmp');open(out,'wb').write(sign(d))
 # ================= podpis APK v2 =================
 def key():

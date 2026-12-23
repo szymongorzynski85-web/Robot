@@ -43,11 +43,11 @@ COMMON+`in vec3 vN;in vec4 vC;uniform vec3 uFl;void main(){vec3 n=normalize(vN);
  vec3 l=uAmb*(.75+.35*n.y)+uSunC*d*shade(d);o=vec4(haze(vC.rgb*vC.a*l+vC.rgb*(1.-vC.a)*1.25+uFl),1);}`);
 const pRobot=prog(SKIN+`in vec3 aP;in vec3 aN;in vec2 aU;uniform mat4 uVP,uM,uL;out vec3 vP;out vec3 vN;out vec2 vU;out vec4 vS;
 void main(){vec3 p,n;skin(aP,aN,p,n);vec4 w=uM*vec4(p,1);vP=w.xyz;vN=mat3(uM)*n;vU=vec2(aU.x,1.-aU.y);vS=uL*w;gl_Position=uVP*w;}`,
-COMMON+`in vec3 vN;in vec2 vU;uniform vec3 uFl;uniform sampler2D uD,uNm,uMk;void main(){
+COMMON+`in vec3 vN;in vec2 vU;uniform vec3 uFl;uniform vec4 uE;uniform float uT;uniform sampler2D uD,uNm,uMk;void main(){
  vec3 N=normalize(vN),p1=dFdx(vP),p2=dFdy(vP);vec2 a=dFdx(vU),b=dFdy(vU);a.y=-a.y;b.y=-b.y;float s=a.x*b.y-b.x*a.y<0.?-1.:1.;
  vec3 T=(p1*b.y-p2*a.y)*s,B=(p2*a.x-p1*b.x)*s;T/=length(T)+1e-9;B/=length(B)+1e-9;
  vec3 m=texture(uNm,vU).xyz*2.-1.;vec3 n=normalize(T*m.x+B*m.y+N*max(m.z,.2));
- vec3 c=texture(uD,vU).rgb*1.2,k=texture(uMk,vU).rgb,V=normalize(uEye-vP);float d=max(dot(n,uSun),0.),sh=shade(max(dot(N,uSun),0.));
+ vec3 c=texture(uD,vU).rgb*uT,k=texture(uMk,vU).rgb;c=mix(c,uE.rgb*max(c.b,.35),uE.a*k.b);vec3 V=normalize(uEye-vP);float d=max(dot(n,uSun),0.),sh=shade(max(dot(N,uSun),0.));
  float gl=mix(70.,10.,k.g),sp=pow(max(dot(n,normalize(uSun+V)),0.),gl)*(.55+k.r*2.)*(1.-k.g*.6);
  float rim=pow(1.-max(dot(n,V),0.),3.);vec3 r=reflect(-V,n);vec3 env=mix(uFog,uAmb*1.6,smoothstep(-.2,.7,r.y));
  vec3 l=uAmb*(1.25+.4*n.y)+uSunC*d*sh*1.1;vec3 q=c*l+uSunC*sp*sh+env*rim*.45+env*.10+c*k.b*2.2+uFl;o=vec4(haze(q),1);}`);
@@ -102,8 +102,8 @@ class Geo{
 const freeMesh=m=>{gl.deleteVertexArray(m.vao);m.b.forEach(b=>gl.deleteBuffer(b))};
 
 // ---------- robot MR-V01 ----------
-const Robot={};
-function loadRobot(){
+const Robot={},Hound={};
+function loadSkin(Robot,ASSET){
   const s=atob(ASSET.model),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);ASSET.model=null;
   const d=new DataView(u.buffer);let p=4;const I=()=>{const v=d.getInt32(p,true);p+=4;return v},nv=I(),ni=I(),nb=I(),S=n=>{const a=u.slice(p,p+n);p+=n;return a};
   const vao=gl.createVertexArray();gl.bindVertexArray(vao);
@@ -137,13 +137,17 @@ const Anim={act:'',t:0,len:0,ph:0,move:0,speed:0,off:[0,0,0],v:false,time:0,
     else if(this.act=='emp'){const u=Math.sin(clamp(k*1.4,0,1)*Math.PI);S('RUpperArm',-20*u,0,lerp(-16,50,u));S('LUpperArm',-20*u,0,lerp(16,-50,u));S('Spine',-12*u,0,0)}
     else if(this.act=='dead'){let f=clamp(this.t/.9,0,1);f*=f;S('Spine',48*f,0,8*f);S('LUpperArm',-30*f,0,24);S('RUpperArm',-34*f,0,-24);
       for(const s of['L','R']){S(s+'Thigh',-52*f,0,0);S(s+'Calf',84*f,0,0);S(s+'HorseLink',-50*f,0,0);S(s+'Foot',18*f,0,0)}oy=-.3*f}
-    const q=1-Math.exp(-24*dt),W=[];this.off[1]=lerp(this.off[1],oy,q);
-    Robot.bones.forEach((b,i)=>{const t=P[b.n]||[0,0,0];for(let j=0;j<3;j++)b.e[j]=lerp(b.e[j],t[j],q);
-      const pr=b.par<0?null:Robot.bones[b.par].o,l=pr?at(b.o[0]-pr[0],b.o[1]-pr[1],b.o[2]-pr[2],b.e[1],b.e[0],b.e[2]):at(b.o[0],b.o[1]+this.off[1],b.o[2],b.e[1],b.e[0],b.e[2]);
-      const w=W[i]=pr?mul(W[b.par],l):l,o=b.o,M=Robot.mats;
-      for(let r=0;r<3;r++){const j=i*12+r*4;M[j]=w[r];M[j+1]=w[4+r];M[j+2]=w[8+r];M[j+3]=w[12+r]-w[r]*o[0]-w[4+r]*o[1]-w[8+r]*o[2]}});
-    Robot.world=W;
+    const q=1-Math.exp(-24*dt);this.off[1]=lerp(this.off[1],oy,q);
+    Robot.bones.forEach(b=>{const t=P[b.n]||[0,0,0];for(let j=0;j<3;j++)b.e[j]=lerp(b.e[j],t[j],q)});
+    Robot.world=skinMats(Robot.bones,b=>b.e,this.off[1],Robot.mats);
   }};
+/// Macierze kosci: e(b,i) zwraca katy [pitch,yaw,roll], oy przesuwa korzen w pionie.
+function skinMats(bones,e,oy,M){
+    const W=[];bones.forEach((b,i)=>{const r=e(b,i);
+      const pr=b.par<0?null:bones[b.par].o,l=pr?at(b.o[0]-pr[0],b.o[1]-pr[1],b.o[2]-pr[2],r[1],r[0],r[2]):at(b.o[0],b.o[1]+oy,b.o[2],r[1],r[0],r[2]);
+      const w=W[i]=pr?mul(W[b.par],l):l,o=b.o;
+      for(let r=0;r<3;r++){const j=i*12+r*4;M[j]=w[r];M[j+1]=w[4+r];M[j+2]=w[8+r];M[j+3]=w[12+r]-w[r]*o[0]-w[4+r]*o[1]-w[8+r]*o[2]}});
+    return W}
 
 // ---------- czastki i poswiaty ----------
 const PMAX=900,Part={a:[],data:new Float32Array(PMAX*6*9)};
@@ -165,7 +169,7 @@ function basis(yaw,pitch){const a=yaw*RAD,b=pitch*RAD,F=[Math.sin(a)*Math.cos(b)
 function viewM(e,b){const{R,U,F}=b;return new Float32Array([R[0],U[0],F[0],0,R[1],U[1],F[1],0,R[2],U[2],F[2],0,-dot(R,e),-dot(U,e),-dot(F,e),1])}
 const IDM=at(0,0,0);let VP=IDM;
 function project(p){const x=VP[0]*p[0]+VP[4]*p[1]+VP[8]*p[2]+VP[12],y=VP[1]*p[0]+VP[5]*p[1]+VP[9]*p[2]+VP[13],w=VP[3]*p[0]+VP[7]*p[1]+VP[11]*p[2]+VP[15];return{x:(x/w*.5+.5)*innerWidth,y:(.5-y/w*.5)*innerHeight,w}}
-/// scene: {pal, solid:[{m,mesh,fl,cast}], glow:[{m,mesh,col,round}], halos:[[x,y,z,size,r,g,b,a]], robot:{m,fl}, sky}
+/// scene: {pal, solid:[{m,mesh,fl,cast}], glow:[{m,mesh,col,round}], halos:[[x,y,z,size,r,g,b,a]], skins:[{skin,m,fl,mats,em,cast}]}
 function draw(sc){
   resize();const pal=sc.pal,sun=basis(pal.sd[1],pal.sd[0]),S=mulC(sun.F,-1);
   // mapa cieni, przyciagana do siatki tekseli
@@ -174,14 +178,15 @@ function draw(sc){
   gl.bindFramebuffer(gl.FRAMEBUFFER,shFb);gl.viewport(0,0,SH,SH);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);gl.clear(gl.DEPTH_BUFFER_BIT);gl.enable(gl.CULL_FACE);gl.frontFace(gl.CW);gl.cullFace(gl.BACK);
   gl.useProgram(pDepth.p);gl.uniformMatrix4fv(pDepth.u.uVP,false,L);
   for(const o of sc.solid)if(o.cast!==false){gl.uniformMatrix4fv(pDepth.u.uM,false,o.m);gl.bindVertexArray(o.mesh.vao);gl.drawArrays(gl.TRIANGLES,0,o.mesh.n)}
-  gl.useProgram(pDepthS.p);gl.uniformMatrix4fv(pDepthS.u.uVP,false,L);gl.uniformMatrix4fv(pDepthS.u.uM,false,sc.robot.m);gl.uniform4fv(pDepthS.u.uB,Robot.mats);gl.bindVertexArray(Robot.vao);gl.drawElements(gl.TRIANGLES,Robot.n,gl.UNSIGNED_SHORT,0);
+  gl.useProgram(pDepthS.p);gl.uniformMatrix4fv(pDepthS.u.uVP,false,L);for(const o of sc.skins)if(o.cast!==false){gl.uniformMatrix4fv(pDepthS.u.uM,false,o.m);gl.uniform4fv(pDepthS.u.uB,o.mats);gl.bindVertexArray(o.skin.vao);gl.drawElements(gl.TRIANGLES,o.skin.n,gl.UNSIGNED_SHORT,0)}
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,cv.width,cv.height);gl.clearColor(...pal.sky,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   const asp=cv.width/cv.height,f=1/Math.tan(Cam.fov*RAD/2),n=.1,fr=260;
   VP=mul(new Float32Array([f/asp,0,0,0,0,f,0,0,0,0,(fr+n)/(fr-n),1,0,0,-2*fr*n/(fr-n),0]),viewM(Cam.eye,Cam));
   gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,shTex);
   const setup=p=>{gl.useProgram(p.p);const u=p.u;gl.uniformMatrix4fv(u.uVP,false,VP);gl.uniformMatrix4fv(u.uL,false,L);gl.uniform3fv(u.uEye,Cam.eye);gl.uniform3fv(u.uSun,S);gl.uniform3fv(u.uSunC,pal.sun);gl.uniform3fv(u.uAmb,pal.amb);gl.uniform3fv(u.uFog,pal.fog);gl.uniform1f(u.uFogD,pal.fd);gl.uniform1i(u.uSh,3);return u};
-  let u=setup(pRobot);[Robot.D,Robot.N,Robot.K].forEach((t,i)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t)});
-  gl.uniform1i(u.uD,0);gl.uniform1i(u.uNm,1);gl.uniform1i(u.uMk,2);gl.uniformMatrix4fv(u.uM,false,sc.robot.m);gl.uniform3fv(u.uFl,sc.robot.fl);gl.uniform4fv(u.uB,Robot.mats);gl.bindVertexArray(Robot.vao);gl.drawElements(gl.TRIANGLES,Robot.n,gl.UNSIGNED_SHORT,0);
+  let u=setup(pRobot);gl.uniform1i(u.uD,0);gl.uniform1i(u.uNm,1);gl.uniform1i(u.uMk,2);let cur=null;
+  for(const o of sc.skins){const k=o.skin;if(cur!==k){cur=k;[k.D,k.N,k.K].forEach((t,i)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t)});gl.bindVertexArray(k.vao)}
+    gl.uniformMatrix4fv(u.uM,false,o.m);gl.uniform3fv(u.uFl,o.fl);gl.uniform4fv(u.uE,o.em||[0,0,0,0]);gl.uniform1f(u.uT,o.tint||1.2);gl.uniform4fv(u.uB,o.mats);gl.drawElements(gl.TRIANGLES,k.n,gl.UNSIGNED_SHORT,0)}
   u=setup(pWorld);for(const o of sc.solid){gl.uniformMatrix4fv(u.uM,false,o.m);gl.uniform3fv(u.uFl,o.fl||[0,0,0]);gl.bindVertexArray(o.mesh.vao);gl.drawArrays(gl.TRIANGLES,0,o.mesh.n)}
   // swiecace
   gl.useProgram(pGlow.p);u=pGlow.u;gl.uniformMatrix4fv(u.uVP,false,VP);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false);gl.disable(gl.CULL_FACE);
