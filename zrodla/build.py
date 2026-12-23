@@ -8,6 +8,7 @@ PKG='com.mrv01.przebudzenie';ME='Lcom/mrv01/przebudzenie/Main;'
 ACT='Landroid/app/Activity;';WV='Landroid/webkit/WebView;';WS='Landroid/webkit/WebSettings;';VW='Landroid/view/View;';WIN='Landroid/view/Window;';CTX='Landroid/content/Context;';BND='Landroid/os/Bundle;';STR='Ljava/lang/String;';CB='Landroid/webkit/ValueCallback;'
 M=lambda c,n,r,*a:('m',c,n,r,a)
 F=('f',ME,WV,'w')
+CH='Lcom/mrv01/przebudzenie/Chrome;';WCC='Landroid/webkit/WebChromeClient;';FA=('f',CH,ACT,'a');OBJ='Ljava/lang/Object;'
 def inv(op,ref,*regs):
     r=list(regs)+[0]*(5-len(regs));return [(len(regs)<<12)|(r[4]<<8)|op,ref,(r[3]<<12)|(r[2]<<8)|(r[1]<<4)|r[0]]
 V,SU,D=0x6e,0x6f,0x70
@@ -16,7 +17,7 @@ c4=lambda r,v:[((v&15)<<12)|(r<<8)|0x12]
 c16=lambda r,v:[(r<<8)|0x13,v]
 c32=lambda r,v:[(r<<8)|0x14,v&0xffff,v>>16&0xffff]
 cs=lambda r,s:[(r<<8)|0x1a,('s',s)]
-iget=lambda a,b:[(b<<12)|(a<<8)|0x54,F];iput=lambda a,b:[(b<<12)|(a<<8)|0x5b,F]
+iget=lambda a,b,f=F:[(b<<12)|(a<<8)|0x54,f];iput=lambda a,b,f=F:[(b<<12)|(a<<8)|0x5b,f]
 RET=[0x0e]
 def js(code,sup):  # v0,v1,v2=null; p0=v3
     return iget(0,3)+cs(1,code)+c4(2,0)+inv(V,M(WV,'evaluateJavascript','V',STR,CB),0,1,2)+sup+RET
@@ -34,27 +35,33 @@ methods=[ # (method, access, registers, ins, outs, code)
    +c4(2,0)+inv(V,M(WS,'setMediaPlaybackRequiresUserGesture','V','Z'),1,2)
    +c16(2,100)+inv(V,M(WS,'setTextZoom','V','I'),1,2)
    +inv(V,M(ME if 0 else ACT,'setContentView','V',VW),3,0)
+   +[(1<<8)|0x22,('t',CH)]+inv(D,M(CH,'<init>','V',ACT),1,3)+inv(V,M(WV,'setWebChromeClient','V',WCC),0,1)
    +cs(1,'file:///android_asset/index.html')+inv(V,M(WV,'loadUrl','V',STR),0,1)
    +inv(D,M(ME,'hide','V'),3)+RET),
+ (M(ME,'onDestroy','V'),0x4,2,1,1,iget(0,1)+inv(V,M(WV,'destroy','V'),0)+inv(SU,M(ACT,'onDestroy','V'),1)+RET),
  (M(ME,'onPause','V'),0x4,4,1,3,js('window.onHide&&onHide()',inv(V,M(WV,'onPause','V'),0)+inv(SU,M(ACT,'onPause','V'),3))),
  (M(ME,'onResume','V'),0x4,4,1,3,inv(SU,M(ACT,'onResume','V'),3)+iget(0,3)+inv(V,M(WV,'onResume','V'),0)+cs(1,'window.onShow&&onShow()')+c4(2,0)+inv(V,M(WV,'evaluateJavascript','V',STR,CB),0,1,2)+RET),
  (M(ME,'onWindowFocusChanged','V','Z'),0x1,2,2,2,inv(SU,M(ACT,'onWindowFocusChanged','V','Z'),0,1)+[(1<<8)|0x38,5]+inv(D,M(ME,'hide','V'),0)+RET),
+ # Chrome: gdy strona zmieni tytul na MRV01_EXIT, zamyka aplikacje
+ (M(CH,'<init>','V',ACT),0x10001,2,2,1,inv(D,M(WCC,'<init>','V'),0)+iput(1,0,FA)+RET),
+ (M(CH,'onReceivedTitle','V',WV,STR),0x1,4,3,2,cs(0,'MRV01_EXIT')+inv(V,M(STR,'equals','Z',OBJ),0,3)+[0x0a]+[(0<<8)|0x38,7]+iget(0,1,FA)+inv(V,M(ACT,'finishAndRemoveTask','V'),0)+RET),
 ]
+CLS=[(ME,ACT,F),(CH,WCC,FA)]
 def uleb(n):
     o=b''
     while 1:
         b=n&127;n>>=7;o+=bytes([b|(128 if n else 0)])
         if not n:return o
 def dex():
-    refs=[x for m in methods for x in m[5] if isinstance(x,tuple)]+[m[0] for m in methods]+[F]
+    refs=[x for m in methods for x in m[5] if isinstance(x,tuple)]+[m[0] for m in methods]+[F,FA]
     ms={r for r in refs if r[0]=='m'};sh=lambda t:t if len(t)==1 else 'L';shorty=lambda m:sh(m[3])+''.join(map(sh,m[4]))
-    types={ME,ACT}|{r[1] for r in refs if r[0]=='t'}|{F[1],F[2]};strs={r[1] for r in refs if r[0]=='s'}|{F[3]}
+    fs=[c[2] for c in CLS];types={x for c in CLS for x in c[:2]}|{r[1] for r in refs if r[0]=='t'}|{x for f in fs for x in f[1:3]};strs={r[1] for r in refs if r[0]=='s'}|{f[3] for f in fs}
     for m in ms:types|={m[1],m[3],*m[4]};strs|={m[2],shorty(m)}
     strs|=types;S=sorted(strs);T=sorted(types);si=S.index;ti=T.index
     protos=sorted({(ti(m[3]),tuple(map(ti,m[4])),shorty(m)) for m in ms});pi=lambda m:protos.index((ti(m[3]),tuple(map(ti,m[4])),shorty(m)))
-    MS=sorted(ms,key=lambda m:(ti(m[1]),si(m[2]),pi(m)));mi=MS.index
-    res=lambda x:x if isinstance(x,int) else {'s':lambda:si(x[1]),'t':lambda:ti(x[1]),'f':lambda:0,'m':lambda:mi(x)}[x[0]]()
-    off=0x70;o_s=off;off+=4*len(S);o_t=off;off+=4*len(T);o_p=off;off+=12*len(protos);o_f=off;off+=8;o_m=off;off+=8*len(MS);o_c=off;off+=32;data0=off
+    MS=sorted(ms,key=lambda m:(ti(m[1]),si(m[2]),pi(m)));mi=MS.index;fs.sort(key=lambda f:(ti(f[1]),si(f[3]),ti(f[2])));fi=fs.index
+    res=lambda x:x if isinstance(x,int) else {'s':lambda:si(x[1]),'t':lambda:ti(x[1]),'f':lambda:fi(x),'m':lambda:mi(x)}[x[0]]()
+    off=0x70;o_s=off;off+=4*len(S);o_t=off;off+=4*len(T);o_p=off;off+=12*len(protos);o_f=off;off+=8*len(fs);o_m=off;off+=8*len(MS);o_c=off;off+=32*len(CLS);data0=off
     d=bytearray();pos=lambda:data0+len(d)
     def al():
         while pos()%4:d.append(0)
@@ -66,17 +73,19 @@ def dex():
         al();tl[a]=pos();d.extend(P('<I',len(a))+b''.join(P('<H',x) for x in a))
     so=[];sd0=pos()
     for s in S:so.append(pos());d.extend(uleb(len(s))+s.encode()+b'\0')
-    cd=pos();dm=sorted((m for m in methods if m[1]&2 or m[1]&0x10000),key=lambda m:mi(m[0]));vm=sorted((m for m in methods if m not in dm),key=lambda m:mi(m[0]))
-    d.extend(uleb(0)+uleb(1)+uleb(len(dm))+uleb(len(vm))+uleb(0)+uleb(2))
-    for L in(dm,vm):
-        q=0
-        for m in L:i=mi(m[0]);d.extend(uleb(i-q)+uleb(m[1])+uleb(codes[m[0]]));q=i
+    cds=[]
+    for cn,_,cf in CLS:
+        mine=[m for m in methods if m[0][1]==cn];cds.append(pos());dm=sorted((m for m in mine if m[1]&2 or m[1]&0x10000),key=lambda m:mi(m[0]));vm=sorted((m for m in mine if m not in dm),key=lambda m:mi(m[0]))
+        d.extend(uleb(0)+uleb(1)+uleb(len(dm))+uleb(len(vm))+uleb(fi(cf))+uleb(2))
+        for L in(dm,vm):
+            q=0
+            for m in L:i=mi(m[0]);d.extend(uleb(i-q)+uleb(m[1])+uleb(codes[m[0]]));q=i
     al();mp=pos()
-    items=[(0,1,0),(1,len(S),o_s),(2,len(T),o_t),(3,len(protos),o_p),(4,1,o_f),(5,len(MS),o_m),(6,1,o_c),(0x2001,len(methods),codes[methods[0][0]]),(0x1001,len(tl),tl0),(0x2002,len(S),sd0),(0x2000,1,cd),(0x1000,1,mp)]
+    items=[(0,1,0),(1,len(S),o_s),(2,len(T),o_t),(3,len(protos),o_p),(4,len(fs),o_f),(5,len(MS),o_m),(6,len(CLS),o_c),(0x2001,len(methods),codes[methods[0][0]]),(0x1001,len(tl),tl0),(0x2002,len(S),sd0),(0x2000,len(CLS),cds[0]),(0x1000,1,mp)]
     d.extend(P('<I',len(items))+b''.join(P('<HHII',a,0,b,c) for a,b,c in items))
     ids=b''.join(P('<I',x) for x in so)+b''.join(P('<I',si(t)) for t in T)+b''.join(P('<III',si(p[2]),p[0],tl.get(p[1],0)) for p in protos)
-    ids+=P('<HHI',ti(F[1]),ti(F[2]),si(F[3]))+b''.join(P('<HHI',ti(m[1]),pi(m),si(m[2])) for m in MS)+P('<IIIIIIII',ti(ME),1,ti(ACT),0,0xffffffff,0,cd,0)
-    size=data0+len(d);h=P('<IIIIII',size,0x70,0x12345678,0,0,mp)+P('<IIIIIIIIIIIIII',len(S),o_s,len(T),o_t,len(protos),o_p,1,o_f,len(MS),o_m,1,o_c,len(d),data0)
+    ids+=b''.join(P('<HHI',ti(f[1]),ti(f[2]),si(f[3])) for f in fs)+b''.join(P('<HHI',ti(m[1]),pi(m),si(m[2])) for m in MS)+b''.join(P('<IIIIIIII',ti(c[0]),1,ti(c[1]),0,0xffffffff,0,cd,0) for c,cd in zip(CLS,cds))
+    size=data0+len(d);h=P('<IIIIII',size,0x70,0x12345678,0,0,mp)+P('<IIIIIIIIIIIIII',len(S),o_s,len(T),o_t,len(protos),o_p,len(fs),o_f,len(MS),o_m,len(CLS),o_c,len(d),data0)
     assert len(h)==0x70-32 and len(ids)==data0-0x70
     body=h+ids+bytes(d);sig=hashlib.sha1(body).digest();return b'dex\n035\0'+P('<I',zlib.adler32(sig+body))+sig+body
 # ================= zasoby binarne =================

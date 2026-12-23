@@ -33,24 +33,28 @@ PR=[U('<III',x,op+12*i) for i in range(np_)];MT=[U('<HHI',x,om+8*i) for i in ran
 assert [(m[0],m[2],m[1]) for m in MT]==sorted({(m[0],m[2],m[1]) for m in MT})
 ky=[(p[1],[T.index(t) for t in tl(p[2])]) for p in PR];assert ky==sorted(ky)
 sg=lambda i:f"{T[MT[i][0]]}->{S_[MT[i][2]]}({''.join(tl(PR[MT[i][1]][2]))}){T[PR[MT[i][1]][1]]}"
-c=U('<8I',x,oc);print('class',T[c[0]],'ext',T[c[2]]);p=c[6];q=[]
-for _ in range(4):a,p=ul(p);q.append(a)
-for _ in range(q[0]+q[1]):a,p=ul(p);b,p=ul(p)
-SZ={0x0e:1,0x0c:1,0x12:1,0x13:2,0x14:3,0x1a:2,0x22:2,0x38:2,0x54:2,0x5b:2,0x6e:3,0x6f:3,0x70:3}
-for cnt in q[2:]:
-    i=0
-    for _ in range(cnt):
-        a,p=ul(p);i+=a;acc,p=ul(p);co,p=ul(p);reg,ins,outs,tr,db,sz=U('<HHHHII',x,co);assert co%4==0;print(sg(i),hex(acc),'regs',reg,'ins',ins);k=0;pm=PR[MT[i][1]]
-        assert ins==1+len(tl(pm[2]));C=U('<%dH'%sz,x,co+16)
-        while k<sz:
-            w=C[k];o=w&255
-            if o in(0x6e,0x6f,0x70):
-                g=w>>12;rs=[C[k+2]>>4*j&15 for j in range(g)];m=sg(C[k+1]);need=1+len(tl(PR[MT[C[k+1]][1]][2]));assert g==need<=outs and max(rs)<reg,m;print('   ',{0x6e:'virtual',0x6f:'super',0x70:'direct'}[o],rs,m)
-            elif o==0x1a:print('    const-string',w>>8,S_[C[k+1]])
-            elif o==0x38:print('    if-eqz ->',k+C[k+1]);tgt=k+C[k+1]
-            else:print('    op',hex(o),w>>8)
-            k+=SZ[o]
-        assert k==sz and C[-1]==0x0e
+SZ={0x0e:1,0x0c:1,0x0a:1,0x12:1,0x13:2,0x14:3,0x1a:2,0x22:2,0x38:2,0x54:2,0x5b:2,0x6e:3,0x6f:3,0x70:3}
+FL=[U('<HHI',x,of+8*i) for i in range(nf)];FL=[f'{T[a]}.{S_[c]}:{T[b]}' for a,b,c in FL]
+for ci in range(nc):
+  c=U('<8I',x,oc+32*ci);print('class',T[c[0]],'ext',T[c[2]]);p=c[6];q=[]
+  for _ in range(4):a,p=ul(p);q.append(a)
+  for _ in range(q[0]+q[1]):a,p=ul(p);b,p=ul(p)
+  for cnt in q[2:]:
+      i=0
+      for _ in range(cnt):
+          a,p=ul(p);i+=a;acc,p=ul(p);co,p=ul(p);reg,ins,outs,tr,db,sz=U('<HHHHII',x,co);assert co%4==0;print(sg(i),hex(acc),'regs',reg,'ins',ins);k=0;starts=[];pcs=set();pm=PR[MT[i][1]]
+          assert ins==1+len(tl(pm[2]));C=U('<%dH'%sz,x,co+16)
+          while k<sz:
+              w=C[k];o=w&255;pcs.add(k)
+              if o in(0x6e,0x6f,0x70):
+                  g=w>>12;rs=[C[k+2]>>4*j&15 for j in range(g)];m=sg(C[k+1]);need=1+len(tl(PR[MT[C[k+1]][1]][2]));assert g==need<=outs and max(rs)<reg,m;print('   ',{0x6e:'virtual',0x6f:'super',0x70:'direct'}[o],rs,m)
+              elif o==0x1a:print('    const-string',w>>8,S_[C[k+1]])
+              elif o==0x38:print('    if-eqz ->',k+C[k+1]);starts.append(('j',k+C[k+1]))
+              elif o in(0x54,0x5b):print('    ',{0x54:'iget',0x5b:'iput'}[o],'v%d,v%d'%(w>>8&15,w>>12),FL[C[k+1]])
+              elif o==0x22:print('    new v%d'%(w>>8),T[C[k+1]])
+              else:print('    op',hex(o),w>>8)
+              k+=SZ[o]
+          assert all(j[1] in pcs for j in starts);assert k==sz and C[-1]==0x0e
 # manifest
 a=z.read('AndroidManifest.xml');assert U('<I',a,4)[0]==len(a);p=8;xs=[];ids=[]
 while p<len(a):
