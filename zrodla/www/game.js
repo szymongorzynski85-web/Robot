@@ -195,9 +195,10 @@ function tickShots(dt){
 const lerpC=(a,b,t)=>a.map((x,i)=>lerp(x,b[i],t)),DARK=[.16,.17,.2],STEEL=[.4,.43,.48],EYE=[1,.25,.12],VIO=[.72,.28,1],PLATE=[.3,.33,.42],EM={};
 function em(id,f){if(!EM[id]){const g=new Geo();f(g);EM[id]=g.build()}return EM[id]}
 class Foe{
-  constructor(k,level,x,z){Object.assign(this,{k,level,x,z,hx:x,hz:z,wx:x,wz:z,yaw:Math.random()*360,ph:Math.random()*10,cool:rnd(.5,2),wind:0,stun:0,flash:0,px:0,pz:0,wt:0,strafe:1,pattern:0,summons:0,aggro:false,seen:false,spd:0,leap:0,gait:Math.random()*6,run:0,red:0,air:0});if(k=='hound')this.e=Hound.bones.map(()=>[0,0,0]);
+  constructor(k,level,x,z){Object.assign(this,{k,level,x,z,hx:x,hz:z,wx:x,wz:z,yaw:Math.random()*360,ph:Math.random()*10,cool:rnd(.5,2),wind:0,stun:0,flash:0,px:0,pz:0,wt:0,strafe:1,pattern:0,summons:0,aggro:false,seen:false,spd:0,leap:0,gait:Math.random()*6,run:0,red:0,air:0});if(k=='sentinel'&&W.zone==GARDEN&&Mech.vao){this.mech=new Float32Array(Mech.nb*12);this.aim=0}
+    if(k=='hound')this.e=Hound.bones.map(()=>[0,0,0]);
     
-    const[m,r,y,h]={spider:[1,.7,.75,1.7],drone:[.7,.6,1.9,2.6],sentinel:[2.8,1,1.7,3.6],hound:[1.25,.8,1,2],boss:[15,2.2,3.2,6]}[k];this.max=this.hp=Math.round((34+21*level)*m);this.r=r;this.by=y;this.bar=h;this.y=y}
+    const[m,r,y,h]={spider:[1,.7,.75,1.7],drone:[.7,.6,1.9,2.6],sentinel:[2.8,1,1.7,3.6],hound:[1.25,.8,1,2],boss:[15,2.2,3.2,6]}[k];this.max=this.hp=Math.round((34+21*level)*m);this.r=this.mech?1.15:r;this.by=y;this.bar=this.mech?3.8:h;this.y=y}
   c(){return[this.x,this.y,this.z]}
   power(){return 9+this.level*3.6}
   stunned(t){this.stun=Math.max(this.stun,this.k=='boss'?t*.35:t);if(this.k!='boss')this.wind=this.leap=0}
@@ -211,6 +212,7 @@ class Foe{
   tick(dt){
     this.flash=Math.max(0,this.flash-dt*5);if(mode!='play')return;this.ph+=dt;const f=Math.exp(-7*dt);this.px*=f;this.pz*=f;let v=[0,0];if(this.stun>0)this.stun-=dt;else v=this.think(dt);
     this.spd=Math.hypot(...v);this.x+=(v[0]+this.px)*dt;this.z+=(v[1]+this.pz)*dt;collide(this,this.r*.8);if(this.k=='hound')this.houndPose(dt);
+    if(this.mech){const go=this.wind>0||this.stun>0?0:clamp(this.spd/1.6,0,1);this.run=toward(this.run,go,dt*4);this.gait+=dt*this.spd/2.5;this.aim=toward(this.aim,this.wind>0||this.aim>0&&this.cool>2&&this.stun<=0?1:0,dt*2.4)}
     this.y=this.k=='drone'?1.9+Math.sin(this.ph*2.4)*.18:this.k=='boss'?3.2+Math.sin(this.ph*1.3)*.3:this.k=='hound'?1+this.air:this.k=='spider'?.75-(this.wind>0?.22:0)+Math.sin(this.ph*5)*.03:this.by}
   sep(){let x=0,z=0;for(const e of foes){if(e==this)continue;const a=this.x-e.x,b=this.z-e.z,m=Math.hypot(a,b),n=this.r+e.r+.5;if(m<n&&m>.01){x+=a/m*(1-m/n);z+=b/m*(1-m/n)}}return[x,z]}
   think(dt){
@@ -234,7 +236,7 @@ class Foe{
     if(k=='hound'){const v=clamp(d+.8,3,8)/.44;this.leap=.44;this.bit=false;this.lx=x*v;this.lz=z*v;this.cool=rnd(1.7,2.8);this.yaw=yawOf(x,z);Snd.play('dash',.6)}
     else if(k=='spider'){this.px+=x*11;this.pz+=z*11;this.cool=rnd(1.4,2.2);if(d<3.8)hurt(pw)}
     else if(k=='drone'){this.cool=rnd(1.8,2.8);const c=this.c();fire([c[0]+x*.6,c[1],c[2]+z*.6],norm(sub(center(),c)),11,pw*.8,false,[1,.35,.15]);Snd.play('shoot',.3)}
-    else if(k=='sentinel'){this.cool=2.6;Snd.play('boom',.5);Cam.shake=.5;burst([this.x+x*1.8,.3,this.z+z*1.8],[.8,.4,1],24,6,.35);if(d<4.1&&Math.abs(((yawOf(x,z)-this.yaw+540)%360+360)%360-180)<80)hurt(pw*1.9)}
+    else if(k=='sentinel'){this.cool=2.6;if(this.mech){const m=at(this.x,0,this.z,this.yaw);for(const q of[1.05,-.85])burst(pt(m,q,2.4,1.95),[1,.6,.2],14,5,.45)}Snd.play('boom',.5);Cam.shake=.5;burst([this.x+x*1.8,.3,this.z+z*1.8],[.8,.4,1],24,6,.35);if(d<4.1&&Math.abs(((yawOf(x,z)-this.yaw+540)%360+360)%360-180)<80)hurt(pw*1.9)}
     else{const rage=this.hp<this.max*.4;this.cool=rage?1.3:2.1;
       if(this.pattern==0){const n=rage?9:5,t=norm(sub(center(),this.c()));for(let i=0;i<n;i++){const a=(i-(n-1)/2)*13*RAD,c=Math.cos(a),s=Math.sin(a);fire(this.c(),[t[0]*c+t[2]*s,t[1],-t[0]*s+t[2]*c],12,pw,false,VIO)}Snd.play('shoot',.7)}
       else if(this.pattern==1){wave(this.x,this.z,22,[1,.3,.9],pw*1.3);Snd.play('emp',.8);Cam.shake=.7}
@@ -254,6 +256,8 @@ class Foe{
     const f=this.flash*.5,w=this.wind>0?.35+.35*Math.sin(time*30):0,s=this.stun>0?1:0,fl=[f+w+s*.05,f+w*.12+s*.2,f+w*.05+s*.5],t=this.ph,k=this.k,put=(m,mesh)=>out.push({m,mesh,fl});
     if(k=='hound'){this.mats=this.mats||new Float32Array(480);const W=skinMats(Hound.bones,(b,i)=>this.e[i],(this.oy||0)+this.air,this.mats),m=at(this.x,0,this.z,this.yaw,0,0,1.2),r=this.red,h=Hound.bones.findIndex(b=>b.n=='Head'),p=pt(m,...pt(W[h],0,.06,.2));
       this.eye=p;skins.push({skin:Hound,m,mats:this.mats,fl:[f+w*.5+s*.05,f+w*.05+s*.2,f+s*.5],em:[2.6,.35,.15,r],tint:.62,cast:Math.hypot(this.x-P.x,this.z-P.z)<20});return}
+    if(this.mech){mechPose(this.mech,this.gait,this.run,this.aim);const m=at(this.x+s*Math.sin(time*50)*.03,0,this.z,this.yaw);this.eye=pt(m,0,2.95,.45);
+      skins.push({skin:Mech,m,mats:this.mech,fl:[f+w*.35+s*.05,f+w*.04+s*.2,f+s*.5],tint:1.25,cast:Math.hypot(this.x-P.x,this.z-P.z)<22});return}
     if(k=='spider'){const b=at(this.x,this.y,this.z,this.yaw),a=clamp(this.spd/2,0,1);
       put(b,em('sp',g=>{g.ball([0,.05,-.25],.48,.7,STEEL,true,8);g.box(at(0,.02,.3),.55,.34,.5,DARK,true,.7);g.box(at(0,.08,.54),.34,.09,.08,EYE,false);g.box(at(0,.36,-.3),.16,.1,.4,EYE,false);g.box(at(.16,-.16,.6,0,25),.08,.08,.3,STEEL);g.box(at(-.16,-.16,.6,0,25),.08,.08,.3,STEEL)}));
       const leg=em('spl',g=>{g.box(at(.28,.16,0,0,0,35),.62,.09,.09,DARK);g.box(at(.68,-.16,0,0,0,-65),.95,.07,.07,STEEL);g.ball([.52,.32,0],.09,1,EYE,false,6)});
@@ -307,10 +311,10 @@ function openShop(){
   const o=[['Zestaw naprawczy','Przywraca 45% wytrzymałości w trakcie walki.',15,()=>S.kits++],['Moduł z drugiej ręki','Losowy moduł na twoim poziomie.',45,()=>give(roll(S.level))],['Moduł z sejfu','Losowy moduł, co najmniej rzadki.',130,()=>give(roll(S.level+1,2))],['Przeprogramowanie','Zwraca wszystkie wydane punkty atrybutów.',60,()=>{S.points+=S.str+S.cpu+S.arm+S.core-4;S.str=S.cpu=S.arm=S.core=1;clampVitals()}]];
   openWin(`<div class="big"><header><h2>Towary Zgrzyta</h2><button data-k="x">Zamknij</button></header><p class="hot">Masz ${S.scrap} złomu, zestawy naprawcze: ${S.kits}, moduły: ${S.bag.length}/12</p><div class="scroll offers">${o.map((q,i)=>`<div class="attr"><div><b>${q[0]}</b><small>${q[1]}</small></div><button class="go" data-k="b" data-i="${i}" ${S.scrap<q[2]?'disabled':''}>${q[2]} złomu</button></div>`).join('')}</div></div>`,'mid',{x:closeWin,b(i){const q=o[i];if(S.scrap<q[2])return;keep();S.scrap-=q[2];q[3]();save();openShop()}},true,true)}
 function openPause(){
-  openWin(`<div class="menu"><h2>Pauza</h2><button class="go" data-k="x">Wróć do gry</button><button data-k="s">Dźwięk: ${Snd.on?'włączony':'wyłączony'}</button><button data-k="c">Czułość kamery: ${sens<.8?'niska':sens<1.3?'średnia':'wysoka'}</button><button data-k="q">Zapisz i wyjdź do menu</button><small class="dim">Model Ogara: „Robot Dog”, Renata Mishra, sketchfab.com/renatamishra, CC BY 4.0, zmodyfikowany</small></div>`,'mid',
+  openWin(`<div class="menu"><h2>Pauza</h2><button class="go" data-k="x">Wróć do gry</button><button data-k="s">Dźwięk: ${Snd.on?'włączony':'wyłączony'}</button><button data-k="c">Czułość kamery: ${sens<.8?'niska':sens<1.3?'średnia':'wysoka'}</button><button data-k="q">Zapisz i wyjdź do menu</button><small class="dim">Model Ogara: „Robot Dog”, Renata Mishra, sketchfab.com/renatamishra, CC BY 4.0, zmodyfikowany. Mech: „Centurion Heavy Assault Mech”, Lagst, sketchfab.com/Lagst</small></div>`,'mid',
   {x:closeWin,s(){Snd.toggle();openPause()},c(){sens=sens<.8?1:sens<1.3?1.6:.6;store.set('mr_sens',sens);openPause()},q(){save();loadZone(HUB);title()}},true,true)}
 // ---------- aktualizacje: version.json w repozytorium GitHub ----------
-const APP={code:3,name:'1.2'},REPO='https://github.com/szymongorzynski85-web/Robot/',VURL='https://raw.githubusercontent.com/szymongorzynski85-web/Robot/main/version.json';let news=null;
+const APP={code:4,name:'1.3'},REPO='https://github.com/szymongorzynski85-web/Robot/',VURL='https://raw.githubusercontent.com/szymongorzynski85-web/Robot/main/version.json';let news=null;
 function showUpdate(){const e=$('#upd');if(!e)return;e.innerHTML=news?`<a class="btn" href="${esc(news.apk)}">Pobierz wersję ${esc(news.name)}</a><small>${esc(news.notes||'')}</small>`:`<small>Wersja ${APP.name}</small>`}
 async function checkUpdate(){try{const v=await(await fetch(VURL+'?t='+Date.now(),{cache:'no-store'})).json();if(Number(v.code)>APP.code&&String(v.apk).startsWith(REPO)){news=v;showUpdate()}}catch(e){}}
 function title(){mode='title';$('#hud').hidden=true;const h=hasSave();openWin(`<div class="title"><h1>MR-V01</h1><h2>Przebudzenie</h2>${h?'<button class="go" data-k="c">Kontynuuj</button><button data-k="n">Nowa gra</button>':'<button class="go" data-k="g">Nowa gra</button>'}<div id="upd"></div></div>`,'left',{c:contGame,g:newGame,n(){openWin(`<div class="menu"><h2>Nowa gra usunie obecny zapis.</h2><button class="go" data-k="g">Zacznij od nowa</button><button data-k="b">Anuluj</button></div>`,'mid',{g:newGame,b:title},false)}},false);showUpdate()}
@@ -348,7 +352,7 @@ function render(){
   const solid=[...W.solid],glow=[...W.glow],skins=[];
   for(const e of foes){if(Math.hypot(e.x-Cam.eye[0],e.z-Cam.eye[2])>55)continue;e.parts(solid,skins);if(e.seen&&e.k!='boss'){const m=new Float32Array([...Cam.R,0,...Cam.U,0,...Cam.F,0,e.x,e.y-e.by+e.bar,e.z,1]);glow.push({m,mesh:barBg(),col:[1,1,1,1]},{m:mul(m,at(-.6,0,0,0,0,0,clamp(e.hp/e.max,.001,1),1,1)),mesh:barFg(),col:[1,1,1,1]})}}
   const hal=[...W.halos];for(const s of shots){hal.push([...s.p,.55,...s.c,1.6],[...s.p,.25,1,1,1,1.2])}
-  for(const e of foes)if(e.k=='hound'){if(e.eye)hal.push([...e.eye,.8,...lerpC([.2,.7,1],EYE,e.red),.4])}else hal.push([e.x,e.y,e.z,e.k=='boss'?5:1.3,...(e.k=='boss'||e.k=='sentinel'?VIO:EYE),.22]);
+  for(const e of foes)if(e.k=='hound'){if(e.eye)hal.push([...e.eye,.8,...lerpC([.2,.7,1],EYE,e.red),.4])}else if(e.mech){if(e.eye)hal.push([...e.eye,.55,...EYE,.45])}else hal.push([e.x,e.y,e.z,e.k=='boss'?5:1.3,...(e.k=='boss'||e.k=='sentinel'?VIO:EYE),.22]);
   for(const w of waves)glow.push({m:at(w.x,.35,w.z,0,0,0,w.r,2,w.r),mesh:em('wave',g=>g.ring(at(0,0,0,0,90),1,.07,32,[1,1,1],true)),col:[...w.c,1-w.r/w.max]});
   W.sky.m=at(...Cam.eye);const f=P.flash*.6;skins.unshift({skin:Robot,mats:Robot.mats,m:at(P.x,0,P.z,P.yaw),fl:[f,f*.25,f*.1]});
   draw({pal:PAL[W.zone],solid,glow,halos:hal,skins,focus:[P.x+Cam.F[0]*7,0,P.z+Cam.F[2]*7]});
@@ -362,5 +366,5 @@ let last=0,slow=0,acc=0,fr=0;
 function loop(t){requestAnimationFrame(loop);if(window.HOLD)return;const raw=(t-last)/1000;last=t;const dt=clamp(raw,0,.05);step(dt);render();tickUI(dt);
   // slabszy telefon: automatycznie mniejsza rozdzielczosc
   if(raw<.5){acc+=raw;fr++}if(acc>2){const fps=fr/acc;acc=fr=0;if(fps<42&&scale>.75)scale=Math.max(.75,scale*.85)}}
-(async()=>{try{for(const[s,a]of[[Robot,ASSET],[Hound,HOUND]]){loadSkin(s,a);[s.D,s.N,s.K]=await Promise.all([a.diffuse,a.normal,a.mask].map(loadTex));a.diffuse=a.normal=a.mask=null}if(hasSave())loadSave();loadZone(HUB);refill();$('#load').remove();title();checkUpdate();requestAnimationFrame(loop);window.READY=true}
+(async()=>{try{for(const[s,a]of[[Robot,ASSET],[Hound,HOUND]]){loadSkin(s,a);[s.D,s.N,s.K]=await Promise.all([a.diffuse,a.normal,a.mask].map(loadTex));a.diffuse=a.normal=a.mask=null}if(typeof MECH!='undefined')await loadMech(MECH);if(hasSave())loadSave();loadZone(HUB);refill();$('#load').remove();title();checkUpdate();requestAnimationFrame(loop);window.READY=true}
 catch(e){$('#load').textContent='Błąd uruchamiania: '+e.message;window.FAIL=e.stack}})();

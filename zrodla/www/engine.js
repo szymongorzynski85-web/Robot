@@ -34,7 +34,7 @@ const COMMON=`uniform vec3 uEye,uSun,uSunC,uAmb,uFog;uniform float uFogD;uniform
 float shade(float ndl){vec3 q=vS.xyz*.5+.5;if(q.x<.01||q.x>.99||q.y<.01||q.y>.99||q.z>1.)return 1.;float b=.0012+.0025*(1.-ndl),s=0.;
  for(int i=0;i<4;i++)s+=texture(uSh,vec3(q.xy+(vec2(i&1,i>>1)-.5)*.0011,q.z-b));return mix(.28,1.,s*.25);}
 vec3 haze(vec3 c){float d=distance(vP,uEye)*uFogD;return mix(uFog,c,clamp(exp2(-d*d),0.,1.));}\n`;
-const SKIN=`layout(location=4) in vec4 aI;layout(location=5) in vec4 aW;uniform vec4 uB[120];
+const SKIN=`layout(location=4) in vec4 aI;layout(location=5) in vec4 aW;uniform vec4 uB[192];
 void skin(vec3 p,vec3 n,out vec3 P,out vec3 N){P=vec3(0);N=vec3(0);for(int i=0;i<4;i++){int b=int(aI[i]+.5)*3;float w=aW[i];if(w<=0.)continue;
  vec4 h=vec4(p,1);P+=w*vec3(dot(uB[b],h),dot(uB[b+1],h),dot(uB[b+2],h));N+=w*vec3(dot(uB[b].xyz,n),dot(uB[b+1].xyz,n),dot(uB[b+2].xyz,n));}}\n`;
 const pWorld=prog(`in vec3 aP;in vec3 aN;in vec4 aC;uniform mat4 uVP,uM,uL;out vec3 vP;out vec3 vN;out vec4 vC;out vec4 vS;
@@ -102,7 +102,16 @@ class Geo{
 const freeMesh=m=>{gl.deleteVertexArray(m.vao);m.b.forEach(b=>gl.deleteBuffer(b))};
 
 // ---------- robot MR-V01 ----------
-const Robot={},Hound={};
+const Robot={},Hound={},Mech={};
+// dane mecha sa zakodowane, zeby model nie lezal w aplikacji jako osobny plik
+function unpack(s){const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i)^(i*37+91&255);return u}
+function b64(u){let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)}
+async function loadMech(M){const img=k=>loadTex('data:image/webp;base64,'+b64(unpack(M[k])));loadSkin(Mech,{model:b64(unpack(M.model))});Mech.nb=M.bones;Mech.pal=new Float32Array(unpack(M.pal).buffer);
+  [Mech.D,Mech.N,Mech.K]=await Promise.all(['diffuse','normal','mask'].map(img));for(const k in M)M[k]=null}
+/// Klatki: 0 postoj, 1..24 petla chodu, 25..32 podniesienie broni. run i aim to 0..1.
+function mechPose(out,ph,run,aim){
+  const n=Mech.nb*12,D=Mech.pal,c=(ph%1+1)%1*24,a=c|0,f=c-a,A=(1+a)*n,B=(1+(a+1)%24)*n,g=clamp(aim,0,1)*8,h=Math.min(7,Math.floor(g)),e=g-h,C=h?(24+h)*n:0,E=(25+h)*n;
+  for(let i=0;i<n;i++){const w=D[A+i]+(D[B+i]-D[A+i])*f,s=g>0?D[C+i]+(D[E+i]-D[C+i])*e:D[i];out[i]=s+(w-s)*run}}
 function loadSkin(Robot,ASSET){
   const s=atob(ASSET.model),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);ASSET.model=null;
   const d=new DataView(u.buffer);let p=4;const I=()=>{const v=d.getInt32(p,true);p+=4;return v},nv=I(),ni=I(),nb=I(),S=n=>{const a=u.slice(p,p+n);p+=n;return a};

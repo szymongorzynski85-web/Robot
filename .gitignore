@@ -3,3 +3,4 @@ cert.der
 *.tmp
 __pycache__/
 zrodla/MR-V01.apk
+zrodla/www/mech.js
